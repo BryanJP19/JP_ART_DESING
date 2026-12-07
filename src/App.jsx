@@ -268,6 +268,7 @@ function Footer() {
     <footer className="footer">
       <Logo />
       <p>© {new Date().getFullYear()} JP DESING AND ART. Todos los derechos reservados.</p>
+      <a className="footer-admin" href="/admin" rel="nofollow">Administrador</a>
     </footer>
   );
 }
