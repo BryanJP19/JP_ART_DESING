@@ -1,11 +1,11 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, lazy, Suspense } from "react";
 import "./App.css";
+import { useSiteData } from "./lib/siteData";
+import { ICONS } from "./lib/icons";
 
-const PHONE = "829-637-5424";
-const WA_NUMBER = "18296375424";
-const EMAIL = "pena57481@gmail.com";
-const INSTAGRAM = "JORDANYART_";
-const wa = (text) => `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(text)}`;
+const Admin = lazy(() => import("./admin/Admin.jsx"));
+
+const waLink = (number) => (text) => `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
 
 const NAV = [
   ["inicio", "Inicio"],
@@ -15,63 +15,25 @@ const NAV = [
   ["contacto", "Contacto"],
 ];
 
-const Icon = ({ children }) => (
-  <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {children}
-  </svg>
-);
-
-const SERVICES = [
-  {
-    title: "Productos personalizados",
-    items: ["Tazas", "Termos", "T-Shirts", "Camisetas", "Gorras"],
-    icon: <Icon><path d="M16 3l5 4-3 3-2-1v12H8V9l-2 1-3-3 5-4a4 4 0 0 0 8 0z" /></Icon>,
-  },
-  {
-    title: "Impresión",
-    items: ["Sublimación", "DTF"],
-    icon: <Icon><path d="M12 2l10 5-10 5L2 7l10-5z" /><path d="M2 12l10 5 10-5" /><path d="M2 17l10 5 10-5" /></Icon>,
-  },
-  {
-    title: "Diseño gráfico",
-    items: ["Logos", "Covers", "Maquetas", "Publicidad"],
-    icon: <Icon><path d="M12 19l7-7 3 3-7 7-3-3z" /><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" /><circle cx="11" cy="11" r="2" /></Icon>,
-  },
-  {
-    title: "Foto y video",
-    items: ["Edición", "Fotografía", "Flyers", "Videos publicitarios"],
-    icon: <Icon><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></Icon>,
-  },
-];
-
-const OFFERS = [
-  {
-    title: "2 GORRAS BORDADAS POR 600 PESOS",
-    image: "./ofertas/gorras.jpeg",
-    alt: "Gorras bordadas personalizadas en Santo Domingo, 2 por 600 pesos",
-    details: ["Personaliza tus gorras a tu estilo", "Alta calidad", "Diseños personalizados", "Ideal para regalos"],
-    msg: "Hola, quiero pedir la oferta: 2 gorras bordadas por 600 pesos.",
-  },
-  {
-    title: "2 TERMOS POR 2,000 PESOS",
-    image: "./ofertas/termos.jpeg",
-    alt: "Termos personalizados con diseño propio en Santo Domingo, 2 por 2,000 pesos",
-    details: ["Mantiene la temperatura", "Alta calidad", "Diseños personalizados", "Ideal para regalos"],
-    msg: "Hola, quiero pedir la oferta: 2 termos por 2,000 pesos.",
-  },
-];
-
 const MONTHS = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 const WEEKDAYS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
-const SERVICE_OPTIONS = ["Tazas", "Termos", "T-Shirts / Camisetas", "Gorras", "Sublimación / DTF", "Logos / Covers / Maquetas", "Publicidad / Flyers", "Edición / Fotografía / Videos"];
 
-// Horario de 8:30 AM a 5:30 PM, cada 30 minutos
+// "08:30" -> 510 minutos
+const toMins = (hhmm) => {
+  const [h, m] = String(hhmm).split(":").map(Number);
+  return h * 60 + (m || 0);
+};
 const fmtTime = (mins) => {
   const h = Math.floor(mins / 60);
   const m = String(mins % 60).padStart(2, "0");
   return `${h % 12 === 0 ? 12 : h % 12}:${m} ${h >= 12 ? "PM" : "AM"}`;
 };
-const SLOTS = Array.from({ length: 19 }, (_, i) => 510 + i * 30);
+// Turnos cada 30 minutos entre la hora de apertura y la de cierre (inclusive)
+const buildSlots = (open, close) => {
+  const out = [];
+  for (let m = toMins(open); m <= toMins(close); m += 30) out.push(m);
+  return out;
+};
 
 const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
@@ -84,7 +46,7 @@ function Logo({ onClick }) {
   );
 }
 
-function Navbar() {
+function Navbar({ wa, phone }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   return (
@@ -97,7 +59,7 @@ function Navbar() {
         {NAV.map(([id, label]) => (
           <a key={id} href={`#${id}`} onClick={close}>{label}</a>
         ))}
-        <a className="btn btn-sm" href={wa("Hola, quiero información sobre sus servicios.")} target="_blank" rel="noreferrer">WhatsApp {PHONE}</a>
+        <a className="btn btn-sm" href={wa("Hola, quiero información sobre sus servicios.")} target="_blank" rel="noreferrer">WhatsApp {phone}</a>
       </nav>
     </header>
   );
@@ -116,14 +78,14 @@ function Hero() {
   );
 }
 
-function Services() {
+function Services({ services }) {
   return (
     <section id="servicios" className="section">
       <h2 className="neon-title">SERVICIOS</h2>
       <div className="grid services">
-        {SERVICES.map((s) => (
-          <article className="card" key={s.title}>
-            {s.icon}
+        {services.map((s) => (
+          <article className="card" key={s.id}>
+            {(ICONS[s.icon] || ICONS.producto).svg}
             <h3>{s.title}</h3>
             <ul>{s.items.map((i) => <li key={i}>{i}</li>)}</ul>
           </article>
@@ -133,13 +95,19 @@ function Services() {
   );
 }
 
-function Agenda() {
+function Agenda({ settings, services, wa }) {
+  const serviceOptions = useMemo(() => {
+    const all = services.flatMap((s) => s.items);
+    return all.length ? [...new Set(all)] : ["Otro"];
+  }, [services]);
+  const SLOTS = useMemo(() => buildSlots(settings.open_time, settings.close_time), [settings.open_time, settings.close_time]);
+  const hoursLabel = `${fmtTime(toMins(settings.open_time))} a ${fmtTime(toMins(settings.close_time))}`;
   const [now, setNow] = useState(new Date());
   const [view, setView] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [day, setDay] = useState(null);
   const [time, setTime] = useState(null);
   const [name, setName] = useState("");
-  const [service, setService] = useState(SERVICE_OPTIONS[0]);
+  const [service, setService] = useState("");
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
@@ -155,15 +123,15 @@ function Agenda() {
     return [...Array(offset).fill(null), ...Array.from({ length: total }, (_, i) => new Date(year, month, i + 1))];
   }, [year, month]);
 
-  const isSunday = day && day.getDay() === 0;
+  const isClosed = day && (day.getDay() === 0 || (day.getDay() === 6 && !settings.open_saturday));
   const nowMins = now.getHours() * 60 + now.getMinutes();
-  const slots = day && !isSunday ? SLOTS.filter((m) => !sameDay(day, today) || m > nowMins) : [];
+  const slots = day && !isClosed ? SLOTS.filter((m) => !sameDay(day, today) || m > nowMins) : [];
   const canGoBack = year > today.getFullYear() || month > today.getMonth();
 
   const pickDay = (d) => { setDay(d); setTime(null); };
   const dayLabel = day ? `${WEEKDAYS[day.getDay()]} ${day.getDate()} de ${MONTHS[day.getMonth()]} de ${day.getFullYear()}` : "";
   const message = day && time !== null
-    ? `Hola, quiero agendar una cita en Art Desing Discovery.\nNombre: ${name || "(sin indicar)"}\nServicio: ${service}\nFecha: ${dayLabel}\nHora: ${fmtTime(time)}`
+    ? `Hola, quiero agendar una cita en JP Desing and ART.\nNombre: ${name || "(sin indicar)"}\nServicio: ${service || serviceOptions[0]}\nFecha: ${dayLabel}\nHora: ${fmtTime(time)}`
     : "";
 
   return (
@@ -175,9 +143,11 @@ function Agenda() {
       </div>
 
       <ul className="hours">
-        <li><strong>Lunes a Viernes</strong> 8:30 AM a 5:30 PM</li>
-        <li><strong>Sábados</strong> 8:30 AM a 5:30 PM</li>
-        <li className="closed"><strong>Domingos</strong> ¡CERRADO! (Pago Adicional)</li>
+        <li><strong>Lunes a Viernes</strong> {hoursLabel}</li>
+        {settings.open_saturday
+          ? <li><strong>Sábados</strong> {hoursLabel}</li>
+          : <li className="closed"><strong>Sábados</strong> Cerrado</li>}
+        <li className="closed"><strong>Domingos</strong> {settings.sunday_note}</li>
       </ul>
 
       <div className="booking">
@@ -194,7 +164,7 @@ function Agenda() {
                 <button
                   key={i}
                   disabled={d < today}
-                  className={`cal-day ${d.getDay() === 0 ? "sunday" : ""} ${sameDay(d, today) ? "today" : ""} ${day && sameDay(d, day) ? "selected" : ""}`}
+                  className={`cal-day ${d.getDay() === 0 || (d.getDay() === 6 && !settings.open_saturday) ? "sunday" : ""} ${sameDay(d, today) ? "today" : ""} ${day && sameDay(d, day) ? "selected" : ""}`}
                   onClick={() => pickDay(d)}
                 >
                   {d.getDate()}
@@ -208,13 +178,13 @@ function Agenda() {
 
         <div className="slots card">
           <h3>{day ? dayLabel : "Elige un día del calendario"}</h3>
-          {isSunday && (
+          {isClosed && (
             <div className="notice">
-              Los domingos estamos ¡CERRADOS! Si necesitas el servicio ese día, tiene un pago adicional.{" "}
-              <a href={wa(`Hola, quiero consultar un servicio para el domingo ${dayLabel} (pago adicional).`)} target="_blank" rel="noreferrer">Consultar por WhatsApp</a>
+              Ese día estamos ¡CERRADOS! Si necesitas el servicio, tiene un pago adicional.{" "}
+              <a href={wa(`Hola, quiero consultar un servicio para el ${dayLabel} (pago adicional).`)} target="_blank" rel="noreferrer">Consultar por WhatsApp</a>
             </div>
           )}
-          {day && !isSunday && slots.length === 0 && <p className="muted">Ya no quedan horas disponibles hoy. Elige otro día.</p>}
+          {day && !isClosed && slots.length === 0 && <p className="muted">Ya no quedan horas disponibles hoy. Elige otro día.</p>}
           {slots.length > 0 && (
             <div className="slot-grid">
               {slots.map((m) => (
@@ -230,8 +200,8 @@ function Agenda() {
                 <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Escribe tu nombre" />
               </label>
               <label>Servicio
-                <select value={service} onChange={(e) => setService(e.target.value)}>
-                  {SERVICE_OPTIONS.map((s) => <option key={s}>{s}</option>)}
+                <select value={service || serviceOptions[0]} onChange={(e) => setService(e.target.value)}>
+                  {serviceOptions.map((s) => <option key={s}>{s}</option>)}
                 </select>
               </label>
               <p><strong>Fecha:</strong> {dayLabel}</p>
@@ -242,30 +212,32 @@ function Agenda() {
         </div>
       </div>
 
-      <p className="policy">
-        TODOS LOS CLIENTES QUE QUIERAN CUALQUIER TIPO DE TRABAJO DEBERÁN DE PAGAR UN 50% DE ADELANTO Y EL OTRO 50% CUANDO SE TERMINE EL TRABAJO ESTO SE DEBE A QUE ME HAN DEJADO MUCHOS TRABAJOS A MEDIA Y NUNCA LO RECLAMAN &amp; SE DA POR PERDIDO!
-      </p>
+      {settings.policy && <p className="policy">{settings.policy}</p>}
     </section>
   );
 }
 
-function Offers() {
+function Offers({ offers, wa }) {
+  if (!offers.length) return null;
   return (
     <section id="ofertas" className="section">
       <h2 className="neon-title">OFERTAS IMPERDIBLES</h2>
       <div className="grid offers">
-        {OFFERS.map((o) => (
-          <article className="card offer" key={o.title}>
-            <img
-              className="offer-img"
-              src={o.image}
-              alt={o.alt}
-              loading="lazy"
-              onError={(e) => { e.currentTarget.style.display = "none"; }}
-            />
+        {offers.map((o) => (
+          <article className="card offer" key={o.id}>
+            {o.image_url && (
+              <img
+                className="offer-img"
+                src={o.image_url}
+                alt={o.alt || o.title}
+                loading="lazy"
+                onError={(e) => { e.currentTarget.style.display = "none"; }}
+              />
+            )}
             <h3>{o.title}</h3>
+            {o.price && <p className="offer-price">{o.price}</p>}
             <ul className="checks">{o.details.map((d) => <li key={d}>{d}</li>)}</ul>
-            <a className="btn" href={wa(o.msg)} target="_blank" rel="noreferrer">Pedir esta Oferta por WhatsApp</a>
+            <a className="btn" href={wa(o.msg || `Hola, quiero pedir la oferta: ${o.title}${o.price ? ` por ${o.price}` : ""}.`)} target="_blank" rel="noreferrer">Pedir esta Oferta por WhatsApp</a>
           </article>
         ))}
       </div>
@@ -273,7 +245,8 @@ function Offers() {
   );
 }
 
-function Contact() {
+function Contact({ settings, wa }) {
+  const { email: EMAIL, phone: PHONE, instagram: INSTAGRAM } = settings;
   return (
     <section id="contacto" className="section">
       <h2 className="neon-title">CONTACTO</h2>
@@ -298,16 +271,31 @@ function Footer() {
   );
 }
 
+const isAdminPath = () => /^\/admin\/?$/.test(window.location.pathname);
+
 export default function App() {
+  if (isAdminPath()) {
+    return (
+      <Suspense fallback={<p className="admin-loading">Cargando panel…</p>}>
+        <Admin />
+      </Suspense>
+    );
+  }
+  return <Site />;
+}
+
+function Site() {
+  const { settings, services, offers } = useSiteData();
+  const wa = waLink(settings.whatsapp);
   return (
     <>
-      <Navbar />
+      <Navbar wa={wa} phone={settings.phone} />
       <main>
         <Hero />
-        <Services />
-        <Agenda />
-        <Offers />
-        <Contact />
+        <Services services={services} />
+        <Agenda settings={settings} services={services} wa={wa} />
+        <Offers offers={offers} wa={wa} />
+        <Contact settings={settings} wa={wa} />
       </main>
       <Footer />
       <a className="wa-float" href={wa("Hola, quiero información sobre sus servicios.")} target="_blank" rel="noreferrer" aria-label="Escribir por WhatsApp">WA</a>
