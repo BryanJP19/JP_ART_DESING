@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /admin
 
-Sitemap: https://https://jp-art-desing.vercel.app/sitemap.xml
+Sitemap: https://jp-art-desing.vercel.app/sitemap.xml
