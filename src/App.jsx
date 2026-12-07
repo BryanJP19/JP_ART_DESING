@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, lazy, Suspense } from "react";
 import "./App.css";
 import { useSiteData } from "./lib/siteData";
 import { ICONS } from "./lib/icons";
+import { AUTH_LINK_TYPE, AUTH_LINK_ERROR } from "./lib/supabase";
 
 const Admin = lazy(() => import("./admin/Admin.jsx"));
 
@@ -271,7 +272,8 @@ function Footer() {
   );
 }
 
-const isAdminPath = () => /^\/admin\/?$/.test(window.location.pathname);
+// También se abre el panel al llegar desde un enlace de invitación o de cambio de contraseña.
+const isAdminPath = () => /^\/admin\/?$/.test(window.location.pathname) || !!AUTH_LINK_TYPE || !!AUTH_LINK_ERROR;
 
 export default function App() {
   if (isAdminPath()) {

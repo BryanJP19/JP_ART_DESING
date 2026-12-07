@@ -17,6 +17,8 @@
 .admin textarea { resize: vertical; }
 .admin .btn:disabled, .admin-card .btn:disabled { opacity: 0.6; cursor: wait; }
 .admin-error { color: var(--danger); }
+.admin-info { color: var(--neon); }
+.admin-link { justify-self: center; padding: 0.3rem; font: inherit; color: var(--neon); background: none; border: 0; text-decoration: underline; cursor: pointer; }
 .admin-back { color: var(--muted); font-size: 0.95rem; text-align: center; }
 
 .admin { min-height: 100vh; }

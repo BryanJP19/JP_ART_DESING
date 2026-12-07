@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
-import { supabase, BUCKET } from "../lib/supabase";
+import { supabase, BUCKET, AUTH_LINK_TYPE, AUTH_LINK_ERROR } from "../lib/supabase";
 import { compressImage } from "../lib/image";
 import { ICONS } from "../lib/icons";
 import { todayISO } from "../lib/siteData";
@@ -10,6 +10,7 @@ const linesToArray = (text) => text.split("\n").map((l) => l.trim()).filter(Bool
 export default function Admin() {
   const [session, setSession] = useState(undefined);
   const [adminCheck, setAdminCheck] = useState({ userId: null, ok: false });
+  const [mustSetPassword, setMustSetPassword] = useState(!!AUTH_LINK_TYPE);
   const userId = session?.user.id;
   const isAdmin = userId && adminCheck.userId === userId ? adminCheck.ok : null;
 
@@ -20,8 +21,15 @@ export default function Admin() {
     robots.content = "noindex";
     document.head.appendChild(robots);
 
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    // getSession espera a que el cliente termine de leer el enlace del correo; después se limpia la dirección.
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      if (window.location.pathname !== "/admin" || window.location.hash) window.history.replaceState(null, "", "/admin");
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
+      if (event === "PASSWORD_RECOVERY") setMustSetPassword(true);
+      setSession(s);
+    });
     return () => { sub.subscription.unsubscribe(); robots.remove(); };
   }, []);
 
@@ -33,6 +41,7 @@ export default function Admin() {
 
   if (session === undefined) return <p className="admin-loading">Cargando…</p>;
   if (!session) return <Login />;
+  if (mustSetPassword) return <SetPassword invited={AUTH_LINK_TYPE === "invite"} onDone={() => setMustSetPassword(false)} />;
   if (isAdmin === null) return <p className="admin-loading">Verificando acceso…</p>;
   if (!isAdmin) {
     return (
@@ -51,13 +60,28 @@ export default function Admin() {
 function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(AUTH_LINK_ERROR
+    ? "El enlace del correo ya venció o ya se usó. Pide uno nuevo con «¿Olvidaste tu contraseña?»."
+    : "");
+  const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
+
+  const forgot = async () => {
+    setError("");
+    setInfo("");
+    if (!email) return setError("Escribe tu correo arriba y vuelve a tocar «¿Olvidaste tu contraseña?».");
+    setBusy(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/admin` });
+    setBusy(false);
+    if (error) setError("No se pudo enviar el correo. Inténtalo de nuevo en unos minutos.");
+    else setInfo("Si ese correo es de un administrador, te llegará un enlace para crear una contraseña nueva.");
+  };
 
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
     setError("");
+    setInfo("");
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     setBusy(false);
     if (error) {
@@ -78,8 +102,46 @@ function Login() {
           <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
         {error && <p className="admin-error" role="alert">{error}</p>}
-        <button className="btn" disabled={busy}>{busy ? "Entrando…" : "Entrar"}</button>
+        {info && <p className="admin-info" role="status">{info}</p>}
+        <button className="btn" disabled={busy}>{busy ? "Un momento…" : "Entrar"}</button>
+        <button type="button" className="admin-link" onClick={forgot} disabled={busy}>¿Olvidaste tu contraseña?</button>
         <a className="admin-back" href="/">← Volver a la página</a>
+      </form>
+    </div>
+  );
+}
+
+function SetPassword({ invited, onDone }) {
+  const [password, setPassword] = useState("");
+  const [repeat, setRepeat] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (password.length < 8) return setError("La contraseña debe tener al menos 8 caracteres.");
+    if (password !== repeat) return setError("Las contraseñas no coinciden.");
+    setBusy(true);
+    setError("");
+    const { error } = await supabase.auth.updateUser({ password });
+    setBusy(false);
+    if (error) setError("No se pudo guardar la contraseña: " + error.message);
+    else onDone();
+  };
+
+  return (
+    <div className="admin-center">
+      <form className="admin-card" onSubmit={submit}>
+        <h1>{invited ? "Bienvenido: crea tu contraseña" : "Crea una contraseña nueva"}</h1>
+        <p className="muted">Con tu correo y esta contraseña entrarás al panel en <strong>/admin</strong>.</p>
+        <label>Contraseña nueva
+          <input type="password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        <label>Repite la contraseña
+          <input type="password" autoComplete="new-password" required minLength={8} value={repeat} onChange={(e) => setRepeat(e.target.value)} />
+        </label>
+        {error && <p className="admin-error" role="alert">{error}</p>}
+        <button className="btn" disabled={busy}>{busy ? "Guardando…" : "Guardar y entrar"}</button>
       </form>
     </div>
   );

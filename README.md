@@ -26,6 +26,15 @@ contraseña del administrador. Desde ahí se puede:
 
 3. Recomendado: en Authentication → Sign In / Providers desactiva **Allow new users to sign up**.
 
+### Invitaciones y "olvidé mi contraseña"
+
+En Supabase → Authentication → URL Configuration:
+
+- **Site URL:** `https://jp-art-desing.vercel.app`
+- **Redirect URLs:** agrega `https://jp-art-desing.vercel.app/**`
+
+Así, el enlace del correo de invitación (o de cambio de contraseña) abre el panel y pide crear la contraseña.
+
 La estructura de la base de datos está en `supabase/migrations/`.
 
 ## Desarrollo
